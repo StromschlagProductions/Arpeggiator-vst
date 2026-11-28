@@ -47,6 +47,8 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    void setVisibleSteps (int n) { visibleSteps = juce::jlimit (1, arp::kMaxSteps, n); repaint(); }
+    int getVisibleSteps() const { return visibleSteps; }
 
     static constexpr float kLabelW = 56.0f, kHeaderH = 24.0f, kVelTop = 32.0f, kVelH = 100.0f, kPitchTop = 146.0f, kPitchH = 100.0f;
     static constexpr float kValueH = 18.0f;   // oberer Bereich jeder Leiste mit dem Zahlenwert (Doppelklick = Eingabe)
@@ -59,7 +61,8 @@ private:
     void apply (const juce::MouseEvent&);
     void openEntry (int step, Area area);
     void closeEntry (bool commit);
-    float cellWidth() const { return (float) (getWidth() - kLabelW) / (float) arp::kMaxSteps; }
+    float cellWidth() const { return (float) (getWidth() - kLabelW) / (float) visibleSteps; }
+    int visibleSteps = 16;
 
     ArpeggiatorProcessor& processor;
     juce::Colour bg, text, dim, accent, line;
@@ -117,7 +120,7 @@ private:
     StepGrid grid { processor };
     juce::Label status, hint;
 
-    juce::TextButton themeButton, helpButton, resetButton;
+    juce::TextButton themeButton, helpButton, resetButton, viewButton;
     HelpPanel helpScroll;
     HelpView helpText;
     juce::TooltipWindow tooltipWindow { this, 400 };

@@ -99,6 +99,21 @@ ArpeggiatorEditor::ArpeggiatorEditor (ArpeggiatorProcessor& p) : AudioProcessorE
     resetButton.onClick = [this] { processor.resetPattern(); grid.repaint(); };
     content.addAndMakeVisible (resetButton);
 
+    viewButton.onClick = [this]
+    {
+        grid.setVisibleSteps (grid.getVisibleSteps() == 16 ? arp::kMaxSteps : 16);
+        viewButton.setButtonText (grid.getVisibleSteps() == 16 ? u8 ("Ansicht: 16 Schritte") : u8 ("Ansicht: 32 Schritte"));
+        resized();
+    };
+    viewButton.setButtonText (u8 ("Ansicht: 16 Schritte"));
+    viewButton.setTooltip (u8 ("Zwischen 16 und 32 sichtbaren Schritten umschalten. Die Schrittzahl selbst stellt der Regler SCHRITTE ein."));
+    content.addAndMakeVisible (viewButton);
+    if (processor.apvts.getRawParameterValue ("steps")->load() > 16.5f)
+    {
+        grid.setVisibleSteps (arp::kMaxSteps);
+        viewButton.setButtonText (u8 ("Ansicht: 32 Schritte"));
+    }
+
     helpScroll.setViewedComponent (&helpText, false);
     helpScroll.setScrollBarsShown (true, false);
     helpScroll.setVisible (false);
@@ -267,6 +282,7 @@ void ArpeggiatorEditor::resized()
     placeKnob (steps, 640);
 
     grid.setBounds (24, 272, 712, 250);
+    viewButton.setBounds (24, 244, 190, 22);
     status.setBounds (w - 250, 248, 226, 18);
     hint.setBounds (28, 524, 520, 16);
     resetButton.setBounds (w - 224, 521, 200, 22);
@@ -277,7 +293,7 @@ void ArpeggiatorEditor::resized()
 
 int StepGrid::cellAt (float x) const
 {
-    return juce::jlimit (0, arp::kMaxSteps - 1, (int) std::floor ((x - kLabelW) / cellWidth()));
+    return juce::jlimit (0, visibleSteps - 1, (int) std::floor ((x - kLabelW) / cellWidth()));
 }
 
 StepGrid::Area StepGrid::areaAt (float y) const
@@ -407,7 +423,7 @@ void StepGrid::paint (juce::Graphics& g)
     g.drawText (juce::String::fromUTF8 ("Halbtöne"), 0, (int) kPitchTop + 15, (int) kLabelW - 4, 14, juce::Justification::centredLeft);
 
 
-    for (int i = 0; i < arp::kMaxSteps; ++i)
+    for (int i = 0; i < visibleSteps; ++i)
     {
         const float x = kLabelW + cw * (float) i;
         const bool inRange = i < steps, on = processor.getStepOn (i);
