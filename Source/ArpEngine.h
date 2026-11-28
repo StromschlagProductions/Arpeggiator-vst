@@ -9,7 +9,8 @@
 
 namespace arp
 {
-constexpr int kMaxSteps = 16;
+constexpr int kMaxSteps = 32;
+constexpr int kDefaultSteps = 16;
 constexpr int kMaxHeld = 16;
 constexpr int kMaxOctaves = 4;
 constexpr int kMaxPool = kMaxHeld * kMaxOctaves;
@@ -45,7 +46,7 @@ struct Params
     int octaves = 1;
     float gate = 0.8f;    // Anteil der Schrittlänge
     float swing = 0.0f;   // 0 ... 1, verschiebt jeden zweiten Schritt
-    int steps = kMaxSteps;
+    int steps = kDefaultSteps;
     uint32_t seed = 0x41727067u;
     std::array<Step, kMaxSteps> pattern {};
 };

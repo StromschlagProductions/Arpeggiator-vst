@@ -24,7 +24,7 @@ AudioProcessorValueTreeState::ParameterLayout ArpeggiatorProcessor::createLayout
                                                        NormalisableRange<float> (5.0f, 100.0f, 1.0f), 80.0f, percent));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "swing", 1 }, "Swing",
                                                        NormalisableRange<float> (0.0f, 100.0f, 1.0f), 0.0f, percent));
-    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "steps", 1 }, "Schritte", 1, arp::kMaxSteps, arp::kMaxSteps));
+    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "steps", 1 }, "Schritte", 1, arp::kMaxSteps, arp::kDefaultSteps));
     return layout;
 }
 

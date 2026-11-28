@@ -164,6 +164,25 @@ int main()
         CHECK (ons (second)[0] == 60);   // bei Position 1.0 beginnt das Muster wieder mit dem ersten Ton
         std::printf ("OK: Sprung und Schleife ohne haengende Noten\n");
     }
+    { // Schrittzahl: 17 Schritte (Umbruch nach dem 17.), 32 Schritte, Standard 16
+        static_assert (kDefaultSteps == 16 && kMaxSteps == 32, "Standardwerte");
+        Params p; p.steps = 17; p.rate = 11; p.gate = 1.0f;
+        for (int i = 0; i < kMaxSteps; ++i) p.pattern[(size_t) i] = { true, 0, 100 };
+        p.pattern[16].pitch = 5;   // 17. Schritt
+        auto e = chord ({ 60 });
+        auto ev = run (e, p, 0, bpm, sr, 6000 * 40, 480);
+        std::vector<Abs> on; for (auto& x : ev) if (x.on) on.push_back (x);
+        CHECK (on.size() >= 36);
+        CHECK (on[16].note == 65 && on[17].note == 60);          // 17. Schritt +5, dann wieder Schritt 1
+        CHECK (on[17].sample == 17 * 6000);
+        Params q; q.steps = 32; q.rate = 11; q.gate = 1.0f;
+        for (int i = 0; i < kMaxSteps; ++i) q.pattern[(size_t) i] = { true, i == 31 ? 7 : 0, 100 };
+        auto f = chord ({ 60 });
+        auto ev2 = run (f, q, 0, bpm, sr, 6000 * 34, 480);
+        std::vector<Abs> on2; for (auto& x : ev2) if (x.on) on2.push_back (x);
+        CHECK (on2[31].note == 67 && on2[32].note == 60 && on2[32].sample == 32 * 6000);
+        std::printf ("OK: 17 und 32 Schritte, Umbruch korrekt\n");
+    }
     { // flush
         Params p; p.rate = 11; p.gate = 1.0f;
         auto e = chord ({ 60 });

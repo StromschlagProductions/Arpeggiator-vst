@@ -49,12 +49,16 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
     static constexpr float kLabelW = 56.0f, kHeaderH = 24.0f, kVelTop = 32.0f, kVelH = 100.0f, kPitchTop = 146.0f, kPitchH = 100.0f;
+    static constexpr float kValueH = 18.0f;   // oberer Bereich jeder Leiste mit dem Zahlenwert (Doppelklick = Eingabe)
 
 private:
     enum class Area { none, header, velocity, pitch };
     int cellAt (float x) const;
     Area areaAt (float y) const;
+    bool onValueLabel (Area area, float y) const;
     void apply (const juce::MouseEvent&);
+    void openEntry (int step, Area area);
+    void closeEntry (bool commit);
     float cellWidth() const { return (float) (getWidth() - kLabelW) / (float) arp::kMaxSteps; }
 
     ArpeggiatorProcessor& processor;
@@ -62,6 +66,10 @@ private:
     Area dragArea = Area::none;
     bool dragOn = true;
     int shownStep = -2, shownHeld = -1;
+    std::unique_ptr<juce::TextEditor> entry;
+    int entryStep = -1;
+    Area entryArea = Area::none;
+    bool closing = false;
 };
 
 class ArpeggiatorEditor : public juce::AudioProcessorEditor, private juce::Timer

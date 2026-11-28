@@ -35,7 +35,7 @@ static juce::AttributedString buildHelp (juce::Colour text, juce::Colour accent,
     head ("GATE UND SWING");
     body ("Gate: wie lang jede Note im Verhältnis zum Schritt klingt. Swing: verzögert jeden zweiten Schritt.");
     head ("SCHRITT-EDITOR");
-    body ("Schritte: wie viele der 16 Schritte das Muster durchläuft. Pro Schritt gibt es die Velocity (obere Reihe) und die Tonhöhe in Halbtönen zur gespielten Note (untere Reihe, −24 bis +24). Ziehen mit der Maus setzt den Wert, auch quer über mehrere Schritte. Doppelklick setzt einen Schritt zurück. Ein Klick auf die Nummer schaltet den Schritt auf Pause oder wieder ein. „Muster zurücksetzen“ stellt alle Schritte auf den Anfang.");
+    body ("Schritte: wie viele der bis zu 32 Schritte das Muster durchläuft (Voreinstellung 16; jede Zahl von 1 bis 32 ist möglich, etwa 20 für 5/4 oder 24 für 6/4 bei Sechzehnteln). Pro Schritt gibt es die Velocity (obere Reihe) und die Tonhöhe in Halbtönen zur gespielten Note (untere Reihe, −24 bis +24). Ziehen mit der Maus setzt den Wert, auch quer über mehrere Schritte. Doppelklick auf die Zahl öffnet die direkte Eingabe: Zahl tippen, Enter übernimmt, Escape verwirft. Doppelklick auf die Leiste sonst setzt den Schritt zurück. Ein Klick auf die Nummer schaltet den Schritt auf Pause oder wieder ein. „Muster zurücksetzen“ stellt alle Schritte auf den Anfang.");
     head ("BEDIENUNG");
     body ("Doppelklick oder Strg-Klick setzt einen Regler zurück. Zahlenwerte können direkt eingegeben werden. Dunkel/Hell wechselt das Aussehen; die Fenstergröße lässt sich ziehen und wird im Projekt gespeichert.");
     s.append (u8 ("Stromschlag Audio"), juce::Font (juce::FontOptions (12)), dim);
@@ -78,7 +78,7 @@ ArpeggiatorEditor::ArpeggiatorEditor (ArpeggiatorProcessor& p) : AudioProcessorE
     }
     status.setJustificationType (juce::Justification::centredRight);
     hint.setJustificationType (juce::Justification::centredLeft);
-    hint.setText (u8 ("Ziehen setzt Werte, Doppelklick setzt einen Schritt zurück, Klick auf die Nummer schaltet Pause/Ton."),
+    hint.setText (u8 ("Ziehen setzt Werte · Doppelklick auf eine Zahl: direkte Eingabe · Klick auf die Nummer: Pause/Ton"),
                   juce::dontSendNotification);
 
     themeButton.onClick = [this]
@@ -288,6 +288,13 @@ StepGrid::Area StepGrid::areaAt (float y) const
     return Area::none;
 }
 
+bool StepGrid::onValueLabel (Area area, float y) const
+{
+    if (area == Area::velocity) return y >= kVelTop && y < kVelTop + kValueH;
+    if (area == Area::pitch) return y >= kPitchTop && y < kPitchTop + kValueH;
+    return false;
+}
+
 void StepGrid::refresh()
 {
     const int step = processor.getHeldNotes() > 0 ? processor.getCurrentStep() : -1;
@@ -314,8 +321,10 @@ void StepGrid::apply (const juce::MouseEvent& e)
 
 void StepGrid::mouseDown (const juce::MouseEvent& e)
 {
+    if (entry != nullptr) closeEntry (true);
     if (e.position.x < kLabelW) { dragArea = Area::none; return; }
     dragArea = areaAt (e.position.y);
+    if (onValueLabel (dragArea, e.position.y)) { dragArea = Area::none; return; }   // Zahl: nur Doppelklick öffnet die Eingabe
     if (dragArea == Area::header) dragOn = ! processor.getStepOn (cellAt (e.position.x));
     apply (e);
 }
@@ -327,8 +336,59 @@ void StepGrid::mouseDoubleClick (const juce::MouseEvent& e)
     if (e.position.x < kLabelW) return;
     const int i = cellAt (e.position.x);
     const auto area = areaAt (e.position.y);
+    if (onValueLabel (area, e.position.y)) { openEntry (i, area); return; }
     if (area == Area::velocity) processor.setStepVelocity (i, 100);
     else if (area == Area::pitch) processor.setStepPitch (i, 0);
+    repaint();
+}
+
+// Zahleneingabe: Doppelklick auf den Zahlenwert einer Leiste. Enter übernimmt, Escape verwirft.
+void StepGrid::openEntry (int step, Area area)
+{
+    closeEntry (false);
+    entryStep = step;
+    entryArea = area;
+    const float cw = cellWidth();
+    const float x = kLabelW + cw * (float) step;
+    const float y = area == Area::velocity ? kVelTop : kPitchTop;
+    auto box = juce::Rectangle<float> (x + 1.0f, y, cw - 2.0f, kValueH).toNearestInt();
+
+    entry = std::make_unique<juce::TextEditor>();
+    entry->setFont (juce::FontOptions (11.0f));
+    entry->setJustification (juce::Justification::centred);
+    entry->setInputRestrictions (5, area == Area::pitch ? "+-0123456789" : "0123456789");
+    entry->setColour (juce::TextEditor::backgroundColourId, bg);
+    entry->setColour (juce::TextEditor::textColourId, text);
+    entry->setColour (juce::TextEditor::outlineColourId, accent);
+    entry->setColour (juce::TextEditor::focusedOutlineColourId, accent);
+    entry->setSelectAllWhenFocused (true);
+    entry->setText (area == Area::velocity ? juce::String (processor.getStepVelocity (step))
+                                           : juce::String (processor.getStepPitch (step)), false);
+    entry->setBounds (box);
+    entry->onReturnKey = [this] { closeEntry (true); };
+    entry->onEscapeKey = [this] { closeEntry (false); };
+    entry->onFocusLost = [this] { closeEntry (true); };
+    addAndMakeVisible (*entry);
+    entry->grabKeyboardFocus();
+    entry->selectAll();
+}
+
+void StepGrid::closeEntry (bool commit)
+{
+    if (entry == nullptr || closing) return;
+    closing = true;
+    const auto value = entry->getText().trim();
+    if (commit && value.isNotEmpty())
+    {
+        const int number = value.getIntValue();
+        if (entryArea == Area::velocity) processor.setStepVelocity (entryStep, juce::jlimit (1, 127, number));
+        else processor.setStepPitch (entryStep, juce::jlimit (-24, 24, number));
+    }
+    // Den Editor erst nach dem aktuellen Ereignis löschen, sonst wird eine laufende Rückruffunktion zerstört.
+    auto keep = std::make_shared<std::unique_ptr<juce::TextEditor>> (std::move (entry));
+    removeChildComponent (keep->get());
+    juce::MessageManager::callAsync ([keep] {});
+    closing = false;
     repaint();
 }
 

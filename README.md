@@ -4,7 +4,7 @@
 
 VST3-Instrument für Windows, das gehaltene Tasten als Folge einzelner Noten im Takt des Projekts spielt. Es
 erzeugt selbst keinen Klang, sondern MIDI: Das Arpeggio geht an eine andere Instrumentenspur und wird dort von
-einem beliebigen Klangerzeuger gespielt. Jeder der bis zu 16 Schritte hat eine eigene Tonhöhe und eine eigene
+einem beliebigen Klangerzeuger gespielt. Jeder der bis zu 32 Schritte hat eine eigene Tonhöhe und eine eigene
 Velocity.
 
 **⬇ Download (Windows · VST3):** https://github.com/StromschlagProductions/Arpeggiator-vst/releases/latest
@@ -36,17 +36,17 @@ Alle Einstellungen außer dem Schrittmuster sind automatisierbar.
 | **Oktaven** | 1 bis 4: das Muster wird um bis zu drei Oktaven nach oben erweitert |
 | **Gate** | Notenlänge im Verhältnis zum Schritt, 5 bis 100 % |
 | **Swing** | Verzögert jeden zweiten Schritt, 0 bis 100 % |
-| **Schritte** | Wie viele der 16 Schritte das Muster durchläuft (1 bis 16) |
+| **Schritte** | Wie viele der 32 Schritte das Muster durchläuft (1 bis 32, Voreinstellung 16; z. B. 20 für 5/4 oder 24 für 6/4 bei Sechzehnteln) |
 
 ### Schritt-Editor
 
-Unter den Reglern stehen die 16 Schritte nebeneinander:
+Unter den Reglern stehen die 32 Schritte nebeneinander:
 
 - **Velocity** (obere Reihe): Anschlagstärke 1 bis 127 pro Schritt.
 - **Tonhöhe** (untere Reihe): Versatz in Halbtönen von −24 bis +24 zur gespielten Note. Damit bleibt das Muster
   auch dann musikalisch, wenn man andere Akkorde oder Töne spielt.
 - **Nummer:** Ein Klick schaltet den Schritt auf Pause oder wieder ein.
-- Ziehen mit der Maus setzt den Wert, auch quer über mehrere Schritte. Doppelklick setzt einen Schritt zurück,
+- Ziehen mit der Maus setzt den Wert, auch quer über mehrere Schritte. Doppelklick auf die Zahl öffnet die direkte Eingabe (Enter übernimmt, Escape verwirft), Doppelklick auf die Leiste setzt den Schritt zurück,
   „Muster zurücksetzen“ alle.
 - Der gerade gespielte Schritt ist umrahmt. Schritte jenseits der eingestellten Anzahl sind abgedunkelt, behalten
   aber ihre Werte.
@@ -109,6 +109,7 @@ ctest --test-dir build-engine --output-on-failure
 Die Versionsnummer steht in der Datei `VERSION`, im Plugin-Kopf und im Namen der Release. Versionsschema und
 Release-Ablauf: [docs/VERSIONING.md](docs/VERSIONING.md).
 
+- **1.1** – Bis zu 32 Schritte (Voreinstellung 16), direkte Zahleneingabe für Velocity und Tonhöhe per Doppelklick. [Release-Hinweise](docs/releases/1.1.md).
 - **1.0** – Erste Version. [Release-Hinweise](docs/releases/1.0.md).
 
 ## Aufbau

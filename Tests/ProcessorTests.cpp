@@ -146,6 +146,22 @@ int main()
         }
         std::printf ("OK: Transportwechsel, Loslassen und Bypass ohne haengende Noten\n");
     }
+    { // Schrittzahl bis 32, Standard 16, Muster bleibt beim Speichern erhalten
+        ArpeggiatorProcessor p;
+        CHECK (std::lround (p.apvts.getRawParameterValue ("steps")->load()) == 16);
+        setParam (p, "steps", 32.0f);
+        CHECK (std::lround (p.apvts.getRawParameterValue ("steps")->load()) == 32);
+        setParam (p, "steps", 17.0f);
+        CHECK (std::lround (p.apvts.getRawParameterValue ("steps")->load()) == 17);
+        p.setStepPitch (25, 5); p.setStepVelocity (31, 3);
+        setParam (p, "steps", 32.0f);
+        juce::MemoryBlock state; p.getStateInformation (state);
+        ArpeggiatorProcessor q;
+        q.setStateInformation (state.getData(), (int) state.getSize());
+        CHECK (q.getStepPitch (25) == 5 && q.getStepVelocity (31) == 3);
+        CHECK (std::lround (q.apvts.getRawParameterValue ("steps")->load()) == 32);
+        std::printf ("OK: Schrittzahl 1 bis 32, Standard 16, Speicherung\n");
+    }
     { // Kein Host-Ppq: freier Lauf trotz Wiedergabe
         ArpeggiatorProcessor p; p.prepareToPlay (48000, 512);
         FakeHost host; host.hasPpq = false;
