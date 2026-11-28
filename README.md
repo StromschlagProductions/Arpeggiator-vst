@@ -40,7 +40,7 @@ Alle Einstellungen außer dem Schrittmuster sind automatisierbar.
 
 ### Schritt-Editor
 
-Unter den Reglern stehen die 32 Schritte nebeneinander:
+Unter den Reglern stehen die Schritte nebeneinander. Standardmäßig sind 16 sichtbar, mit dem Schalter „Ansicht: 16 Schritte“ unter dem Editor zeigt das Plugin alle 32 an (die Schrittzahl selbst stellt der Regler SCHRITTE ein):
 
 - **Velocity** (obere Reihe): Anschlagstärke 1 bis 127 pro Schritt.
 - **Tonhöhe** (untere Reihe): Versatz in Halbtönen von −24 bis +24 zur gespielten Note. Damit bleibt das Muster
