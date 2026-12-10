@@ -58,9 +58,11 @@ bool ArpeggiatorProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
     return out == AudioChannelSet::stereo() || out == AudioChannelSet::mono();
 }
 
-void ArpeggiatorProcessor::prepareToPlay (double rate, int)
+void ArpeggiatorProcessor::prepareToPlay (double rate, int maxBlock)
 {
-    sampleRate = rate > 0 ? rate : 48000.0;
+    sampleRate = std::isfinite (rate) && rate >= 8000 && rate <= 384000 ? rate : 48000.0;
+    outputMidi.ensureSize ((size_t) jmax (maxBlock, 4096) * 16);
+    resetPending.store (false);
     engine.reset();
     freePpq = 0;
     lastWasHost = false;
@@ -70,8 +72,7 @@ void ArpeggiatorProcessor::prepareToPlay (double rate, int)
 
 void ArpeggiatorProcessor::reset()
 {
-    engine.reset();
-    lastWasHost = false;
+    resetPending.store (true);
 }
 
 void ArpeggiatorProcessor::readParams (arp::Params& p) const
@@ -90,8 +91,8 @@ void ArpeggiatorProcessor::readParams (arp::Params& p) const
 void ArpeggiatorProcessor::emit (const arp::Event* e, int count, MidiBuffer& midi, int offset) const
 {
     for (int i = 0; i < count; ++i)
-        midi.addEvent (e[i].on ? MidiMessage::noteOn (outChannel, e[i].note, (uint8) e[i].velocity)
-                               : MidiMessage::noteOff (outChannel, e[i].note),
+        midi.addEvent (e[i].on ? MidiMessage::noteOn (e[i].channel, e[i].note, (uint8) e[i].velocity)
+                               : MidiMessage::noteOff (e[i].channel, e[i].note),
                        offset + e[i].sample);
 }
 
@@ -101,29 +102,29 @@ void ArpeggiatorProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
     buffer.clear();
     const int numSamples = buffer.getNumSamples();
 
-    for (const auto meta : midi)
+    if (numSamples <= 0) return;
+    outputMidi.clear();
+    if (resetPending.exchange (false))
     {
-        const auto m = meta.getMessage();
-        if (m.isNoteOn()) { engine.noteOn (m.getNoteNumber()); outChannel = m.getChannel(); }
-        else if (m.isNoteOff()) engine.noteOff (m.getNoteNumber());
-        else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.clearHeld();
+        emit (events.data(), engine.flush (events.data()), outputMidi, 0);
+        engine.clearHeld();
+        lastWasHost = false;
     }
-    midi.clear();   // eingehende Noten werden nicht durchgereicht, nur das Arpeggio
 
     bool hostPlaying = false;
     double ppq = 0, bpm = 120;
     if (auto* head = getPlayHead())
         if (auto pos = head->getPosition())
         {
-            if (auto b = pos->getBpm()) if (*b > 1.0) bpm = *b;
-            if (auto q = pos->getPpqPosition()) { ppq = *q; hostPlaying = pos->getIsPlaying(); }
+            if (auto b = pos->getBpm()) if (std::isfinite (*b) && *b > 1.0) bpm = *b;
+            if (auto q = pos->getPpqPosition()) if (std::isfinite (*q)) { ppq = *q; hostPlaying = pos->getIsPlaying(); }
         }
     bpm = jlimit (20.0, 999.0, bpm);
     const double ppqPerSample = bpm / 60.0 / sampleRate;
 
     if (hostPlaying != lastWasHost)   // Umschalten zwischen Projektzeit und freiem Lauf: nichts darf hängen bleiben
     {
-        emit (events.data(), engine.flush (events.data()), midi, 0);
+        emit (events.data(), engine.flush (events.data()), outputMidi, 0);
         lastWasHost = hostPlaying;
     }
     double start = ppq;
@@ -131,7 +132,30 @@ void ArpeggiatorProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
 
     arp::Params p;
     readParams (p);
-    emit (events.data(), engine.process (p, start, ppqPerSample, numSamples, events.data()), midi, 0);
+    int rendered = 0;
+    auto renderTo = [&] (int end)
+    {
+        while (rendered < end)
+        {
+            // Fixed-size engine slices bound its event and sounding storage even
+            // when a host sends an unusually large offline block.
+            const int count = jmin (256, end - rendered);
+            emit (events.data(), engine.process (p, start + ppqPerSample * rendered,
+                  ppqPerSample, count, events.data()), outputMidi, rendered);
+            rendered += count;
+        }
+    };
+    for (const auto meta : midi)
+    {
+        renderTo (jlimit (0, numSamples, meta.samplePosition));
+        const auto m = meta.getMessage();
+        if (m.isNoteOn()) engine.noteOn (m.getNoteNumber(), m.getChannel());
+        else if (m.isNoteOff()) engine.noteOff (m.getNoteNumber(), m.getChannel());
+        else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.clearHeld (m.getChannel());
+    }
+    renderTo (numSamples);
+    midi.clear();
+    midi.addEvents (outputMidi, 0, numSamples, 0);
 
     currentStep.store (engine.getLastStep());
     heldNotes.store (engine.getHeldCount());

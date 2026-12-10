@@ -1,5 +1,7 @@
 # Arpeggiator – MIDI-Arpeggio mit Schritt-Editor
 
+Aktuell: **1.2** · [Änderungen und Hinweise](docs/releases/1.2.md)
+
 <img src="Assets/logo.png" alt="Stromschlag Audio" height="64">
 
 VST3-Instrument für Windows, das gehaltene Tasten als Folge einzelner Noten im Takt des Projekts spielt. Es

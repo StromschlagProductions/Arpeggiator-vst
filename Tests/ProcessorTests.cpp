@@ -6,7 +6,7 @@
 
 namespace
 {
-struct Note { long long sample; bool on; int note; int velocity; };
+struct Note { long long sample; bool on; int note; int velocity; int channel = 1; };
 
 struct FakeHost : juce::AudioPlayHead
 {
@@ -38,7 +38,7 @@ std::vector<Note> run (ArpeggiatorProcessor& p, FakeHost* host, int blocks, int 
         for (const auto meta : midi)
         {
             const auto m = meta.getMessage();
-            out.push_back ({ baseSample + (long long) b * size + meta.samplePosition, m.isNoteOn(), m.getNoteNumber(), m.getVelocity() });
+            out.push_back ({ baseSample + (long long) b * size + meta.samplePosition, m.isNoteOn(), m.getNoteNumber(), m.getVelocity(), m.getChannel() });
         }
         if (host != nullptr) host->ppq += host->bpm / 60.0 / 48000.0 * size;
     }
@@ -62,6 +62,53 @@ juce::MidiBuffer keys (std::initializer_list<int> notes)
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
+
+    { // Absolute input timestamps, including a short key spanning an arp onset.
+        auto render = [] (int block)
+        {
+            ArpeggiatorProcessor p; p.prepareToPlay (48000, block);
+            FakeHost host; p.setPlayHead (&host);
+            std::vector<Note> result;
+            const int times[] = {5900, 6200, 12000, 13000};
+            for (int at = 0; at < 16384; at += block)
+            {
+                const int n = std::min (block, 16384 - at);
+                juce::AudioBuffer<float> audio (2, n); juce::MidiBuffer midi;
+                for (int i = 0; i < 4; ++i) if (times[i] >= at && times[i] < at + n)
+                    midi.addEvent ((i % 2 == 0) ? juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90)
+                                                             : juce::MidiMessage::noteOff (1, 60), times[i] - at);
+                host.ppq = at / 24000.0; p.processBlock (audio, midi);
+                for (auto event : midi) { const auto m = event.getMessage();
+                    result.push_back ({at + event.samplePosition, m.isNoteOn(), m.getNoteNumber(), m.getVelocity(), m.getChannel()}); }
+            }
+            return result;
+        };
+        const auto reference = render (64);
+        CHECK (reference.size() == 4 && reference[0].sample == 6000 && reference[1].sample == 6200);
+        for (int block : {32, 128, 512, 1024, 8192})
+        {
+            const auto actual = render (block); CHECK (actual.size() == reference.size());
+            for (size_t i = 0; i < actual.size(); ++i)
+                CHECK (actual[i].sample == reference[i].sample && actual[i].on == reference[i].on && actual[i].channel == reference[i].channel);
+        }
+    }
+    { // A key on a new channel must not redirect an older note-off.
+        ArpeggiatorProcessor p; p.prepareToPlay (48000, 512);
+        juce::AudioBuffer<float> audio (2, 512); juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90), 0);
+        p.processBlock (audio, midi); CHECK (midi.getNumEvents() == 1);
+        midi.clear(); midi.addEvent (juce::MidiMessage::noteOn (2, 64, (juce::uint8) 90), 0);
+        bool closedOriginal = false;
+        for (int b = 0; b < 12; ++b)
+        {
+            p.processBlock (audio, midi);
+            for (auto event : midi) { auto m = event.getMessage(); if (m.isNoteOff() && m.getNoteNumber() == 60) { CHECK (m.getChannel() == 1); closedOriginal = true; } }
+            midi.clear();
+        }
+        CHECK (closedOriginal);
+        p.processBlockBypassed (audio, midi);
+        for (auto event : midi) CHECK (event.getMessage().isNoteOff());
+    }
 
     { // Freier Lauf ohne Host: Arpeggio entsteht, Eingabetasten werden nicht durchgereicht
         ArpeggiatorProcessor p;

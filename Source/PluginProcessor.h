@@ -62,7 +62,8 @@ private:
     double sampleRate = 48000;
     double freePpq = 0;
     bool lastWasHost = false;
-    int outChannel = 1;
+    juce::MidiBuffer outputMidi;
+    std::atomic<bool> resetPending { false };
 
     std::array<std::atomic<bool>, arp::kMaxSteps> stepOn;
     std::array<std::atomic<int>, arp::kMaxSteps> stepPitch, stepVelocity;

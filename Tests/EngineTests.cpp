@@ -208,6 +208,26 @@ int main()
         }
         std::printf ("OK: Dauerlauf ohne Speicherzuteilung\n");
     }
+    { // A long block must retire old notes before scheduling new ones.
+        Params p; p.rate = 14; p.tempo = TempoMode::doubled;
+        auto a = chord ({60}), b = chord ({60});
+        const auto small = run (a, p, 0, 999, 48000, 8192, 64);
+        const auto large = run (b, p, 0, 999, 48000, 8192, 8192);
+        CHECK (small.size() == large.size() && ons (small).size() == 69);
+        for (size_t i = 0; i < small.size(); ++i)
+            CHECK (small[i].sample == large[i].sample && small[i].on == large[i].on && small[i].note == large[i].note);
+    }
+    { // Held and sounding ownership include the MIDI channel.
+        Engine e; Params p; Event out[kMaxEvents];
+        e.noteOn (60, 1); e.noteOn (60, 2); CHECK (e.getHeldCount() == 2);
+        e.noteOff (60, 1); CHECK (e.getHeldCount() == 1);
+        int n = e.process (p, 0, 120.0 / 60 / 48000, 512, out);
+        CHECK (n == 1 && out[0].on && out[0].channel == 2);
+        e.noteOn (64, 3);
+        n = e.flush (out); CHECK (n == 1 && ! out[0].on && out[0].channel == 2);
+        e.clearHeld (3); CHECK (e.getHeldCount() == 1);
+        e.clearHeld (2); CHECK (e.getHeldCount() == 0);
+    }
     std::printf ("Alle Arpeggiator-Kerntests erfolgreich.\n");
     return 0;
 }
